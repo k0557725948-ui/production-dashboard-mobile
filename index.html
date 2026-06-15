@@ -1,0 +1,1227 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Производство — дашборд сотрудника</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    /* Bitrix24 palette */
+    --bg: #eef2f4;
+    --surface: #ffffff;
+    --surface2: #f5f7f9;
+    --border: #e2e6ea;
+    --border2: #d3dae0;
+    --text: #1a2733;
+    --text2: #7a8694;
+    --text3: #a8b2bc;
+    --radius-sm: 4px;
+    --radius-md: 6px;
+    --radius-lg: 8px;
+
+    --b24-blue:    #1b6fb8;
+    --b24-blue-lt: #e8f3fc;
+    --b24-blue-mid:#2fc6f6;
+    --b24-blue-deep:#0d5a9e;
+
+    --blue:    #1b6fb8; --blue-bg:  #e8f3fc; --blue-mid: #2fc6f6;
+    --green:   #2c6e1f; --green-bg: #eaf6e3; --green-mid: #65c16f;
+    --amber:   #9a6400; --amber-bg: #fdf3df; --amber-mid: #f8c750;
+    --red:     #b3372c; --red-bg:   #fde6e4; --red-mid:   #ed6a5e;
+    --purple:  #5b4a9e; --purple-bg:#eee9fb;
+    --teal:    #0f7a6b; --teal-bg:  #e1f5f1; --teal-mid:  #43c0ac;
+    --gray:    #5a6470; --gray-bg:  #eef1f3;
+  }
+
+  body { font-family: -apple-system, "Helvetica Neue", Arial, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); font-size: 13px; line-height: 1.5; overflow-x: hidden; }
+
+  /* Layout */
+  .app { display: grid; grid-template-columns: 230px 1fr; min-height: 100vh; }
+  .sidebar { background: var(--surface); border-right: 1px solid var(--border); padding: 16px 12px; display: flex; flex-direction: column; gap: 12px; }
+  .main { padding: 16px; display: flex; flex-direction: column; gap: 14px; overflow-x: hidden; }
+
+  /* Topbar accent (Bitrix-like blue strip) */
+  .b24-strip { height: 4px; background: linear-gradient(90deg, var(--b24-blue) 0%, var(--b24-blue-mid) 100%); position: fixed; top:0; left:0; right:0; z-index: 10000; }
+
+  /* Nav tabs */
+  .nav { display: flex; flex-direction: column; gap: 2px; }
+  .nav-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--radius-md); font-size: 13px; cursor: pointer; color: var(--text2); border: none; background: none; width: 100%; text-align: left; font-family: inherit; }
+  .nav-item:hover { background: var(--surface2); }
+  .nav-item.active { background: var(--blue-bg); color: var(--blue); font-weight: 600; }
+  .nav-item svg { width: 16px; height: 16px; flex-shrink: 0; }
+
+  /* Employee card */
+  .emp-card { background: var(--surface2); border-radius: var(--radius-lg); padding: 12px; text-align: center; border: 1px solid var(--border); }
+  .emp-av { width: 48px; height: 48px; border-radius: 50%; background: var(--b24-blue); color: #fff; font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center; margin: 0 auto 8px; }
+  .emp-name { font-size: 14px; font-weight: 700; color: var(--text); }
+  .emp-role { font-size: 11px; color: var(--text2); margin-top: 2px; }
+  .emp-shift { font-size: 11px; color: var(--text3); margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+
+  /* Counter widget */
+  .ctr { border-radius: var(--radius-lg); padding: 11px 12px; display: flex; flex-direction: column; gap: 6px; border: 1.5px solid; }
+  .ctr-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
+  .ctr-label { font-size: 10px; text-transform: uppercase; letter-spacing: .5px; font-weight: 700; }
+  .ctr-sub { font-size: 10px; opacity: .75; margin-top: 1px; }
+  .ctr-val { font-size: 20px; font-weight: 700; line-height: 1; }
+  .ctr-unit { font-size: 10px; margin-top: 1px; }
+  .bar-bg { height: 5px; border-radius: 3px; background: rgba(0,0,0,.08); overflow: hidden; }
+  .bar-fill { height: 5px; border-radius: 3px; transition: width .4s; }
+  .ctr-foot { display: flex; justify-content: space-between; align-items: center; }
+  .ctr-pct { font-size: 10px; opacity: .7; }
+  .ctr-btn { font-size: 10px; padding: 2px 8px; border-radius: 3px; border: 1px solid currentColor; opacity: .65; cursor: pointer; background: transparent; font-family: inherit; }
+  .ctr-btn:hover { opacity: 1; }
+
+  /* Section card */
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; box-shadow: 0 1px 2px rgba(20,40,60,.04); }
+  .card-hd { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--surface2); }
+  .card-title { font-size: 13px; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 6px; }
+  .card-hint { font-size: 10px; color: var(--text3); }
+
+  /* Stats row */
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .st { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 12px; }
+  .st-lbl { font-size: 10px; color: var(--text2); margin-bottom: 3px; }
+  .st-val { font-size: 22px; font-weight: 700; color: var(--text); }
+
+  /* Table */
+  table { width: 100%; border-collapse: collapse; font-size: 12px; table-layout: fixed; }
+  th { font-size: 10px; font-weight: 700; color: var(--text2); text-align: left; padding: 7px 10px; background: var(--surface2); border-bottom: 1px solid var(--border); text-transform: uppercase; letter-spacing: .3px; }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--border); color: var(--text); vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+  tr.row-click:hover td { background: var(--blue-bg); cursor: pointer; }
+  .empty-row { text-align: center; padding: 20px; color: var(--text3); font-size: 12px; }
+
+  /* Badge */
+  .badge { display: inline-block; font-size: 10px; padding: 2px 7px; border-radius: 3px; font-weight: 700; white-space: nowrap; }
+  .b-blue   { background: var(--blue-bg);   color: var(--blue); }
+  .b-amber  { background: var(--amber-bg);  color: var(--amber); }
+  .b-green  { background: var(--green-bg);  color: var(--green); }
+  .b-gray   { background: var(--gray-bg);   color: var(--gray); }
+  .b-teal   { background: var(--teal-bg);   color: var(--teal); }
+  .b-purple { background: var(--purple-bg); color: var(--purple); }
+  .b-red    { background: var(--red-bg);    color: var(--red); }
+
+  /* Dots */
+  .dots { display: flex; gap: 2px; align-items: center; flex-wrap: wrap; }
+  .dot  { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+  /* Buttons */
+  .btn-take { font-size: 11px; padding: 4px 10px; border-radius: var(--radius-sm); border: 1px solid var(--b24-blue); background: var(--blue-bg); color: var(--blue); cursor: pointer; font-weight: 600; white-space: nowrap; font-family: inherit; }
+  .btn-take:hover { background: #d3ecfb; }
+  .btn-primary { flex: 1; padding: 9px; border-radius: var(--radius-md); border: none; background: var(--b24-blue); color: #fff; font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; }
+  .btn-primary:hover { background: var(--b24-blue-deep); }
+  .btn-primary:disabled { opacity: .35; cursor: default; }
+  .btn-success { flex: 1; padding: 9px; border-radius: var(--radius-md); border: none; background: var(--green-mid); color: #fff; font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; }
+  .btn-success:hover { background: #4fab59; }
+  .btn-ghost { padding: 9px 14px; border-radius: var(--radius-md); border: 1px solid var(--border2); background: var(--surface); color: var(--text2); font-size: 13px; cursor: pointer; font-family: inherit; }
+  .btn-ghost:hover { background: var(--surface2); }
+  .btn-secondary { flex: 1; padding: 9px; border-radius: var(--radius-md); border: 1px solid var(--b24-blue); background: var(--surface); color: var(--blue); font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; }
+  .btn-secondary:hover { background: var(--blue-bg); }
+
+  /* Warn bar */
+  .warn-bar { display: none; border-radius: var(--radius-md); padding: 8px 12px; font-size: 12px; align-items: center; gap: 8px; }
+  .warn-bar.show { display: flex; }
+
+  /* Page sections */
+  .page { display: none; flex-direction: column; gap: 14px; }
+  .page.active { display: flex; }
+
+  /* Modal */
+  .m-hd { display: flex; align-items: center; justify-content: space-between; padding: 13px 16px; border-bottom: 1px solid var(--border); background: var(--surface2); }
+  .m-title { font-size: 14px; font-weight: 700; color: var(--text); }
+  .m-close { background: none; border: none; font-size: 20px; cursor: pointer; color: var(--text2); padding: 2px 6px; line-height: 1; border-radius: 4px; }
+  .m-close:hover { background: var(--border); }
+  .m-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+  .m-footer { padding: 12px 16px; border-top: 1px solid var(--border); display: flex; gap: 8px; flex-wrap: wrap; }
+  .ig { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  .ii .ik { font-size: 10px; color: var(--text2); text-transform: uppercase; letter-spacing: .4px; margin-bottom: 2px; }
+  .ii .iv { font-size: 13px; font-weight: 700; color: var(--text); }
+  .mat-row { background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .mat-row .mk { font-size: 10px; color: var(--text2); margin-bottom: 2px; }
+  .mat-row .mv { font-size: 13px; font-weight: 700; color: var(--text); }
+
+  /* Stages */
+  .stages { display: flex; flex-direction: column; gap: 5px; }
+  .stage-row { display: flex; align-items: center; gap: 10px; padding: 7px 11px; border-radius: var(--radius-md); border: 1px solid transparent; }
+  .stage-row.s-done   { background: var(--green-bg); border-color: #b9e2ab; }
+  .stage-row.s-active { background: var(--blue-bg);  border-color: #a9d9f7; }
+  .stage-row.s-future { background: var(--surface2); border-color: var(--border); }
+  .stage-num { width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; flex-shrink: 0; }
+  .stage-name { font-size: 12px; flex: 1; }
+  .stage-row.s-done   .stage-name { color: var(--green); }
+  .stage-row.s-active .stage-name { color: var(--blue); font-weight: 700; }
+  .stage-row.s-future .stage-name { color: var(--text3); }
+
+  /* History */
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+  .filters select, .filters input[type=date] { font-size: 12px; height: 30px; padding: 0 8px; border-radius: var(--radius-sm); border: 1px solid var(--border2); background: var(--surface); color: var(--text); font-family: inherit; }
+  .filters select:focus, .filters input:focus { outline: none; border-color: var(--b24-blue); }
+  .f-lbl { font-size: 11px; color: var(--text2); white-space: nowrap; }
+  .f-sep { width: 1px; height: 18px; background: var(--border); flex-shrink: 0; }
+  .btn-reset { font-size: 11px; padding: 4px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border2); background: var(--surface); color: var(--text2); cursor: pointer; font-family: inherit; }
+  .btn-reset:hover { background: var(--surface2); }
+  .summary-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .sc { background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 12px; }
+  .sc .sl { font-size: 10px; color: var(--text2); margin-bottom: 3px; }
+  .sc .sv { font-size: 20px; font-weight: 700; color: var(--text); }
+  .sc .ss { font-size: 10px; color: var(--text3); margin-top: 1px; }
+  .mat-bars { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 12px 14px; display: flex; flex-direction: column; gap: 7px; }
+  .mb-title { font-size: 11px; font-weight: 700; color: var(--text2); text-transform: uppercase; letter-spacing: .4px; margin-bottom: 2px; }
+  .mb-row { display: flex; align-items: center; gap: 10px; }
+  .mb-name { font-size: 11px; color: var(--text2); width: 150px; flex-shrink: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mb-bar-bg { flex: 1; height: 8px; background: var(--surface2); border-radius: 4px; overflow: hidden; border: 1px solid var(--border); }
+  .mb-bar-fill { height: 8px; border-radius: 4px; transition: width .4s; }
+  .mb-val { font-size: 11px; font-weight: 700; min-width: 64px; text-align: right; }
+
+  /* Refill modal */
+  .m-info { font-size: 13px; color: var(--text2); line-height: 1.7; }
+  .m-info strong { color: var(--text); }
+  .btn-ok { flex: 1; padding: 9px; border-radius: var(--radius-md); border: none; font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; }
+  .refill-input-row { display: flex; align-items: center; gap: 10px; background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 12px; }
+  .refill-input-row label { font-size: 12px; color: var(--text2); white-space: nowrap; }
+  .refill-input-row input { flex: 1; font-size: 15px; font-weight: 700; height: 36px; padding: 0 10px; border-radius: var(--radius-sm); border: 1px solid var(--border2); background: var(--surface); color: var(--text); font-family: inherit; text-align: right; }
+  .refill-input-row input:focus { outline: none; border-color: var(--b24-blue); }
+  .refill-input-row .r-unit { font-size: 12px; color: var(--text2); white-space: nowrap; min-width: 24px; }
+  .refill-result { font-size: 12px; color: var(--text2); display: flex; justify-content: space-between; align-items: center; padding: 4px 2px; }
+  .refill-result span { font-weight: 700; color: var(--text); }
+
+  /* Stage advance button in table */
+  .btn-adv { font-size: 11px; padding: 4px 9px; border-radius: var(--radius-sm); border: 1px solid var(--b24-blue); background: var(--blue-bg); color: var(--blue); cursor: pointer; font-weight: 600; white-space: nowrap; font-family: inherit; }
+  .btn-adv:hover { background: #d3ecfb; }
+  .btn-adv.finish { border-color: var(--green-mid); background: var(--green-bg); color: var(--green); }
+  .btn-adv.finish:hover { background: #d8f0d4; }
+  .btn-deleg { font-size: 11px; padding: 4px 9px; border-radius: var(--radius-sm); border: 1px solid var(--purple); background: var(--purple-bg); color: var(--purple); cursor: pointer; font-weight: 600; white-space: nowrap; font-family: inherit; }
+  .btn-deleg:hover { background: #e0d9fb; }
+
+  /* Order id grouping */
+  .order-master { font-size: 11px; font-weight: 700; color: var(--text); }
+  .order-sub { font-size: 10px; color: var(--text2); }
+
+  /* Status badges */
+  .b-urgent { background: var(--red-bg); color: var(--red); }
+  .b-deadline { background: var(--amber-bg); color: var(--amber); }
+  .b-deleg { background: var(--purple-bg); color: var(--purple); }
+
+  /* File mock */
+  .file-box { display: flex; align-items: center; gap: 10px; background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 12px; }
+  .file-icon { width: 36px; height: 36px; border-radius: var(--radius-sm); background: var(--blue-bg); color: var(--blue); display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; }
+  .file-info { flex: 1; min-width: 0; }
+  .file-name { font-size: 12px; font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file-meta { font-size: 10px; color: var(--text2); margin-top: 1px; }
+  .btn-download { font-size: 11px; padding: 5px 10px; border-radius: var(--radius-sm); border: 1px solid var(--b24-blue); background: var(--surface); color: var(--blue); cursor: pointer; font-weight: 600; white-space: nowrap; font-family: inherit; }
+  .btn-download:hover { background: var(--blue-bg); }
+
+  /* Comment box */
+  .comment-box { background: var(--amber-bg); border: 1px solid #f0ddb0; border-radius: var(--radius-md); padding: 10px 12px; display: flex; gap: 8px; align-items: flex-start; }
+  .comment-icon { font-size: 14px; flex-shrink: 0; margin-top: 1px; }
+  .comment-text { font-size: 12px; color: #6b4d12; line-height: 1.5; }
+  .comment-label { font-size: 10px; font-weight: 700; color: var(--amber); text-transform: uppercase; letter-spacing: .4px; margin-bottom: 3px; }
+
+  /* Delegate select list */
+  .deleg-list { display: flex; flex-direction: column; gap: 6px; }
+  .deleg-opt { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); cursor: pointer; background: var(--surface); font-family: inherit; text-align: left; width: 100%; font-size: 13px; color: var(--text); }
+  .deleg-opt:hover { background: var(--blue-bg); border-color: var(--b24-blue); }
+  .deleg-av { width: 28px; height: 28px; border-radius: 50%; background: var(--blue-bg); color: var(--blue); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex-shrink: 0; }
+  .deleg-name { font-weight: 700; flex: 1; }
+  .deleg-role { font-size: 10px; color: var(--text2); }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+
+  /* Fixed full-screen overlays */
+  .fixed-overlay { position: fixed; inset: 0; background: rgba(15,30,45,.45); z-index: 9999; display: none; align-items: center; justify-content: center; padding: 20px; }
+  .fixed-overlay.open { display: flex; }
+  .fixed-modal { background: var(--surface); border: 1px solid var(--border2); border-radius: var(--radius-lg); width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto; box-shadow: 0 8px 30px rgba(20,40,60,.18); }
+
+  /* Material counters wrap (desktop: always visible) */
+  .counters-wrap { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+  .counters-toggle { display: none; }
+
+  /* ───────────────────────── MOBILE LAYOUT ───────────────────────── */
+  @media (max-width: 900px) {
+    body { font-size: 12px; }
+
+    .app { grid-template-columns: 1fr; }
+
+    .sidebar {
+      border-right: none;
+      border-bottom: 1px solid var(--border2);
+      padding: 10px 12px;
+      gap: 8px;
+      position: sticky;
+      top: 4px;
+      z-index: 500;
+    }
+
+    /* Employee card becomes a compact horizontal strip */
+    .emp-card { display: flex; align-items: center; gap: 10px; text-align: left; padding: 8px 10px; }
+    .emp-av { margin: 0; width: 36px; height: 36px; font-size: 13px; flex-shrink: 0; }
+    .emp-card > div:not(.emp-av) { display: flex; flex-direction: column; }
+    .emp-name { font-size: 13px; }
+    .emp-shift { margin-top: 0; padding-top: 0; border-top: none; font-size: 10px; }
+    .emp-role { font-size: 10px; }
+
+    /* Nav becomes horizontal tabs */
+    .nav { flex-direction: row; gap: 6px; }
+    .nav-item { flex: 1; justify-content: center; padding: 8px 6px; font-size: 11px; gap: 4px; white-space: nowrap; }
+    .nav-item svg { display: none; }
+
+    /* Collapsible material counters */
+    .counters-toggle {
+      display: flex; align-items: center; justify-content: space-between;
+      width: 100%; padding: 9px 12px; border-radius: var(--radius-md);
+      border: 1px solid var(--border2); background: var(--surface2);
+      color: var(--text); font-size: 12px; font-weight: 700; cursor: pointer;
+      font-family: inherit;
+    }
+    .counters-wrap {
+      display: none; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 0;
+      max-height: 0; overflow: hidden;
+    }
+    .counters-wrap.open { display: grid; max-height: none; }
+    .counters-chev { transition: transform .2s; }
+    .counters-chev.open { transform: rotate(180deg); }
+
+    .ctr { padding: 8px 9px; gap: 4px; }
+    .ctr-val { font-size: 16px; }
+    .ctr-label { font-size: 9px; }
+    .ctr-sub { display: none; }
+
+    .main { padding: 10px; gap: 10px; }
+
+    .stats { grid-template-columns: repeat(2, 1fr); gap: 6px; }
+    .st { padding: 8px 10px; }
+    .st-val { font-size: 18px; }
+
+    /* Tables: horizontal scroll wrapper */
+    .card table { display: block; overflow-x: auto; white-space: nowrap; }
+    .card table thead, .card table tbody, .card table tr { display: table; width: 100%; table-layout: fixed; }
+    table { font-size: 11px; }
+    th, td { padding: 6px 8px; }
+
+    .card-hd { padding: 8px 10px; flex-wrap: wrap; gap: 4px; }
+    .card-hint { display: none; }
+    .card-title { font-size: 12px; }
+
+    /* Modals: full width on mobile */
+    .fixed-overlay { padding: 0; align-items: flex-end; }
+    .fixed-modal { max-width: 100%; max-height: 92vh; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+    .ig { grid-template-columns: 1fr 1fr; }
+    .m-footer { flex-direction: column; }
+    .m-footer button { width: 100%; }
+
+    .filters { gap: 6px; }
+    .filters select, .filters input[type=date] { font-size: 11px; height: 28px; }
+    .f-lbl { display: none; }
+    .f-sep { display: none; }
+
+    .summary-row { grid-template-columns: repeat(2, 1fr); gap: 6px; }
+    .mb-name { width: 90px; }
+
+    .b24-strip { height: 3px; }
+  }
+
+  @media (max-width: 480px) {
+    .counters-wrap { grid-template-columns: 1fr; }
+    .nav-item { font-size: 10px; padding: 7px 4px; }
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .summary-row { grid-template-columns: repeat(2, 1fr); }
+    .ig { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="b24-strip"></div>
+
+<div class="app">
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+    <div class="emp-card">
+      <div class="emp-av">АЛ</div>
+      <div class="emp-name">Алексей</div>
+      <div class="emp-role">Оператор печати</div>
+      <div class="emp-shift">⏱ Смена 08:00 – 20:00</div>
+    </div>
+
+    <nav class="nav">
+      <button class="nav-item active" onclick="showPage('work',this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+        Рабочий стол
+      </button>
+      <button class="nav-item" onclick="showPage('history',this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+        История заказов
+      </button>
+    </nav>
+
+    <!-- MATERIAL COUNTERS (collapsible on mobile) -->
+    <button class="counters-toggle" id="countersToggle" onclick="toggleCounters()">
+      <span>📦 Материалы и расходники</span>
+      <span class="counters-chev" id="countersChev">▾</span>
+    </button>
+    <div id="countersWrap" class="counters-wrap"></div>
+  </div>
+
+  <!-- MAIN -->
+  <div class="main">
+
+    <!-- WORK PAGE -->
+    <div class="page active" id="page-work">
+      <div id="warnBar" class="warn-bar"></div>
+
+      <div class="stats">
+        <div class="st"><div class="st-lbl">Ожидают меня</div><div class="st-val" id="sQueue">0</div></div>
+        <div class="st"><div class="st-lbl">В работе</div><div class="st-val" id="sActive">0</div></div>
+        <div class="st"><div class="st-lbl">Готово сегодня</div><div class="st-val" id="sDone">0</div></div>
+        <div class="st"><div class="st-lbl">Расход за смену</div><div class="st-val" id="sConsume">0</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 12V22H4V12"/><path d="M22 7H2v5h20V7z"/><path d="M12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
+            Очередь — свободные заказы и подзаказы
+          </div>
+          <span class="card-hint">нажмите «Взять» чтобы принять в работу</span>
+        </div>
+        <table>
+          <thead><tr>
+            <th style="width:90px">№ заказа</th>
+            <th style="width:96px">Изделие</th>
+            <th style="width:130px">Пациент</th>
+            <th style="width:70px">Источник</th>
+            <th style="width:46px">Кол.</th>
+            <th style="width:80px">Статус</th>
+            <th style="width:70px">Поступил</th>
+            <th style="width:68px"></th>
+          </tr></thead>
+          <tbody id="qBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1b6fb8" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            Мои подзаказы в работе
+          </div>
+          <span class="card-hint">нажмите на строку для деталей, или кнопку → для перехода</span>
+        </div>
+        <table>
+          <thead><tr>
+            <th style="width:78px">№ заказа</th>
+            <th style="width:90px">Изделие</th>
+            <th style="width:108px">Пациент</th>
+            <th style="width:64px">Источник</th>
+            <th style="width:100px">Прогресс</th>
+            <th style="width:80px">Этап</th>
+            <th style="width:58px">Расход</th>
+            <th style="width:64px">Статус</th>
+            <th style="width:108px"></th>
+          </tr></thead>
+          <tbody id="wBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2c6e1f" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            Завершено сегодня
+          </div>
+        </div>
+        <table>
+          <thead><tr>
+            <th style="width:78px">№ заказа</th>
+            <th style="width:84px">Изделие</th>
+            <th style="width:120px">Пациент</th>
+            <th style="width:68px">Источник</th>
+            <th style="width:80px">Расход</th>
+            <th style="width:62px">Сдан</th>
+            <th style="width:82px">Время выполн.</th>
+          </tr></thead>
+          <tbody id="dBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- HISTORY PAGE -->
+    <div class="page" id="page-history">
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+            История заказов
+          </div>
+          <span class="card-hint" id="resultCount">0 записей</span>
+        </div>
+        <div class="filters">
+          <span class="f-lbl">Период:</span>
+          <input type="date" id="fFrom" onchange="applyFilters()">
+          <span class="f-lbl">—</span>
+          <input type="date" id="fTo" onchange="applyFilters()">
+          <div class="f-sep"></div>
+          <span class="f-lbl">Сотрудник:</span>
+          <select id="fEmp" onchange="applyFilters()">
+            <option value="">Все</option>
+            <option>Алексей</option><option>Николай</option><option>Арсен</option><option>Александр</option><option>Павел</option>
+          </select>
+          <div class="f-sep"></div>
+          <span class="f-lbl">Изделие:</span>
+          <select id="fType" onchange="applyFilters()">
+            <option value="">Все</option>
+            <option>Элайнер</option><option>Модель (форма)</option><option>Шаблон</option><option>Позиционер</option><option>Аппарат (кольцо)</option><option>Брекеты</option>
+          </select>
+          <div class="f-sep"></div>
+          <select id="fCat" onchange="applyFilters()">
+            <option value="">Все категории</option>
+            <option value="polymer">Полимер</option>
+            <option value="metal">Металл</option>
+          </select>
+          <button class="btn-reset" onclick="resetFilters()">✕ Сбросить</button>
+        </div>
+        <div style="padding:12px 14px;display:flex;flex-direction:column;gap:10px">
+          <div class="summary-row" id="histSummary"></div>
+          <div class="mat-bars" id="matBars"></div>
+        </div>
+        <table>
+          <thead><tr>
+            <th style="width:78px">№ заказа</th>
+            <th style="width:84px">Изделие</th>
+            <th style="width:120px">Пациент</th>
+            <th style="width:72px">Сотрудник</th>
+            <th style="width:66px">Источник</th>
+            <th style="width:42px">Кол.</th>
+            <th style="width:72px">Расход</th>
+            <th style="width:60px">Время</th>
+            <th style="width:60px">Дата</th>
+          </tr></thead>
+          <tbody id="histBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div><!-- /main -->
+</div><!-- /app -->
+
+<!-- ORDER MODAL -->
+<div class="fixed-overlay" id="orderOverlay">
+  <div class="fixed-modal">
+    <div class="m-hd">
+      <div class="m-title" id="oTitle">Заказ</div>
+      <button class="m-close" onclick="closeOrder()">×</button>
+    </div>
+    <div class="m-body">
+      <div class="ig" id="oInfo"></div>
+      <div id="oStatusRow" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+      <div id="oCommentWrap"></div>
+      <div class="mat-row" id="oMat"></div>
+      <div id="oFileWrap"></div>
+      <div>
+        <div style="font-size:10px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.4px;margin-bottom:7px">Этапы</div>
+        <div class="stages" id="oStages"></div>
+      </div>
+    </div>
+    <div class="m-footer" id="oFooter"></div>
+  </div>
+</div>
+
+<!-- DELEGATION PREVIEW MODAL -->
+<div class="fixed-overlay" id="delegPreviewOverlay">
+  <div class="fixed-modal" style="max-width:500px">
+    <div class="m-hd">
+      <div class="m-title">Подзаказ <span id="dpId"></span> — делегирован</div>
+      <button class="m-close" onclick="closeDelegPreview()">×</button>
+    </div>
+    <div class="m-body">
+      <div class="ig" id="dpInfo"></div>
+      <div class="comment-box" style="background:var(--purple-bg);border-color:#cfc6f3">
+        <span class="comment-icon">↪</span>
+        <div>
+          <div class="comment-label" style="color:var(--purple)">Передано от <span id="dpFrom"></span></div>
+          <div class="comment-text" style="color:#3c3170" id="dpNote"></div>
+        </div>
+      </div>
+      <div>
+        <div style="font-size:10px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.4px;margin-bottom:7px">Что уже сделано</div>
+        <div class="stages" id="dpStages"></div>
+      </div>
+      <div class="ig" id="dpTimeInfo"></div>
+    </div>
+    <div class="m-footer">
+      <button class="btn-primary" id="dpTakeBtn" onclick="takeFromPreview()">▶ Взять в работу — продолжить</button>
+      <button class="btn-ghost" onclick="closeDelegPreview()">Закрыть</button>
+    </div>
+  </div>
+</div>
+
+<!-- DELEGATE MODAL -->
+<div class="fixed-overlay" id="delegOverlay">
+  <div class="fixed-modal" style="max-width:380px">
+    <div class="m-hd">
+      <div class="m-title">Делегировать подзаказ <span id="delegOrderId"></span></div>
+      <button class="m-close" onclick="closeDeleg()">×</button>
+    </div>
+    <div class="m-body">
+      <div style="font-size:12px;color:var(--text2);margin-bottom:4px">Выберите сотрудника, которому передать подзаказ:</div>
+      <div class="deleg-list" id="delegList"></div>
+    </div>
+    <div class="m-footer">
+      <button class="btn-ghost" onclick="closeDeleg()">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<!-- HISTORY DETAIL MODAL -->
+<div class="fixed-overlay" id="histOverlay">
+  <div class="fixed-modal">
+    <div class="m-hd">
+      <div class="m-title" id="hTitle">Заказ</div>
+      <button class="m-close" onclick="closeHist()">×</button>
+    </div>
+    <div class="m-body">
+      <div class="ig" id="hInfo"></div>
+      <div>
+        <div style="font-size:10px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.4px;margin-bottom:7px">Этапы выполнения</div>
+        <div class="stages" id="hStages"></div>
+      </div>
+    </div>
+    <div class="m-footer"><button class="btn-ghost" onclick="closeHist()">Закрыть</button></div>
+  </div>
+</div>
+
+<!-- REFILL MODAL -->
+<div class="fixed-overlay" id="refillOverlay">
+  <div class="fixed-modal" style="max-width:400px">
+    <div class="m-hd">
+      <div class="m-title" id="rTitle">Пополнение</div>
+      <button class="m-close" onclick="closeRefill()">×</button>
+    </div>
+    <div class="m-body">
+      <div id="rInfo"></div>
+    </div>
+    <div class="m-footer">
+      <button class="btn-ok" id="rOkBtn" onclick="confirmRefill()">Подтвердить</button>
+      <button class="btn-ghost" onclick="closeRefill()">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ─── DATA ─── */
+const SP = ['Подготовка к печати','Печать','Замывка','Сушка','Беглый контроль','Укомплектовка','Передача в ОТК'];
+const SM = ['Подготовка к печати','Печать','Закалка','Беглый контроль','Укомплектовка','Передача в ОТК'];
+
+const MAT_CFG = {
+  'Элайнер':         {matId:'abs',      ml:30,  unit:'мл', cat:'polymer'},
+  'Модель (форма)':  {matId:'abs',      ml:200, unit:'мл', cat:'polymer'},
+  'Шаблон':          {matId:'surgical', ml:50,  unit:'мл', cat:'polymer'},
+  'Позиционер':      {matId:'dental',   ml:50,  unit:'мл', cat:'polymer'},
+  'Аппарат (кольцо)':{matId:'metal',    ml:67,  unit:'г',  cat:'metal', gasPerPrint:14.3},
+  'Брекеты':         {matId:'metal',    ml:67,  unit:'г',  cat:'metal', gasPerPrint:14.3},
+};
+
+const MATERIALS = [
+  { id:'alc',      label:'Спирт',             sub:'9 л / 3 дня',           icon:'⚗', total:50000, unit:'л',  current:31000, color:'#43c0ac', bcolor:'#43c0ac', tcolor:'#0f7a6b', bgcolor:'#e1f5f1', isTime:true  },
+  { id:'abs',      label:'ABS like серый',    sub:'Элайнеры, Модели',      icon:'◻', total:30000, unit:'мл', current:24500, color:'#2fc6f6', bcolor:'#1b6fb8', tcolor:'#0d5a9e', bgcolor:'#e8f3fc', isTime:false },
+  { id:'dental',   label:'Dental clear',      sub:'Позиционеры',           icon:'◻', total:30000, unit:'мл', current:19800, color:'#8f7de0', bcolor:'#5b4a9e', tcolor:'#5b4a9e', bgcolor:'#eee9fb', isTime:false },
+  { id:'surgical', label:'Surgical Guide',    sub:'Шаблоны',               icon:'◻', total:30000, unit:'мл', current:27100, color:'#43c0ac', bcolor:'#43c0ac', tcolor:'#0f7a6b', bgcolor:'#e1f5f1', isTime:false },
+  { id:'metal',    label:'Металл (порошок)',  sub:'1 кг / 15 печатей',     icon:'⬡', total:15000, unit:'г',  current:11400, color:'#f8c750', bcolor:'#9a6400', tcolor:'#9a6400', bgcolor:'#fdf3df', isTime:false },
+  { id:'gas',      label:'Газ',               sub:'1/7 балона / 1 печать', icon:'◎', total:700,   unit:'%',  current:520,   color:'#9aa3ab', bcolor:'#7a8694', tcolor:'#5a6470', bgcolor:'#eef1f3', isTime:false, isGas:true },
+];
+
+const ALC_LAST  = Date.now() - 1.2*24*3600*1000;
+const ALC_PERIOD = 3*24*3600*1000;
+
+const EMPLOYEES = ['Алексей','Николай','Арсен','Александр','Павел'];
+const CURRENT_USER = 'Алексей';
+
+function initials(name){
+  const map = {'Алексей':'АЛ','Николай':'НК','Арсен':'АР','Александр':'АС','Павел':'ПВ'};
+  return map[name] || name.slice(0,2).toUpperCase();
+}
+function roleOf(name){
+  const map = {'Алексей':'Оператор печати','Николай':'Оператор печати','Арсен':'Оператор печати','Александр':'Оператор постобработки','Павел':'Оператор печати'};
+  return map[name] || 'Сотрудник';
+}
+
+/* Each subOrder belongs to a master order number (masterId).
+   id = unique subOrder id, masterId = shared order number, partLabel = "Металл" / "Полимер" etc. */
+let queue = [
+  {id:'1134-П', masterId:'1134', type:'Элайнер',  cat:'polymer', patient:'Марков Д.С.', sup:'Сетап',        qty:2, arrived:'08:10', worker:null, stage:-1, urgent:true,  deadline:null, comment:'Прошу проверить толщину каппы — пациент жаловался на люфт.', file:{name:'1134_elainer_upper.stl', size:'4.2 МБ'}, delegatedFrom:null},
+  {id:'1135-П', masterId:'1135', type:'Шаблон',   cat:'polymer', patient:'Орлова Т.В.', sup:'Моделировщик', qty:1, arrived:'08:45', worker:null, stage:-1, urgent:false, deadline:'2026-06-17', comment:'', file:{name:'1135_template.stl', size:'2.8 МБ'}, delegatedFrom:null},
+  {id:'1136-М', masterId:'1136', type:'Аппарат (кольцо)', cat:'metal', patient:'Белов К.И.', sup:'Сетап', qty:3, arrived:'09:00', worker:null, stage:-1, urgent:false, deadline:null, comment:'', file:{name:'1136_apparatus.stl', size:'6.1 МБ'}, delegatedFrom:null},
+  {id:'1137-П', masterId:'1137', type:'Позиционер',cat:'polymer', patient:'Лебедев А.Р.', sup:'Сетап',       qty:2, arrived:'09:30', worker:null, stage:-1, urgent:false, deadline:'2026-06-18', comment:'Срок сдачи пациенту — четверг, нужно успеть к выдаче.', file:{name:'1137_positioner.stl', size:'3.5 МБ'}, delegatedFrom:null},
+  {id:'1138-М', masterId:'1138', type:'Аппарат (кольцо)', cat:'metal', patient:'Воронцов И.П.', sup:'Арсен', qty:1, arrived:'09:55', worker:null, stage:-1, urgent:false, deadline:null, comment:'', file:{name:'1138_apparatus.stl', size:'5.4 МБ'}, delegatedFrom:'Арсен',
+   delegHistory:{doneStage:1, note:'Печать выполнена, изделие снято со стола. Передаю на закалку и финишную обработку — у меня срочный заказ.', takenAt:'09:10', handedAt:'09:50', duration:'40м'}},
+];
+
+let myWork = [
+  {id:'1130-П', masterId:'1130', type:'Элайнер', cat:'polymer', patient:'Козлова Е.В.', sup:'Сетап', qty:5, arrived:'07:30', worker:'Алексей', stage:3, takenAt:Date.now()-4*3600*1000, urgent:false, deadline:null, comment:'', file:{name:'1130_aligner_set.stl', size:'5.7 МБ'}, delegatedFrom:null},
+  {id:'1131-П', masterId:'1131', type:'Модель (форма)', cat:'polymer', patient:'Петрова М.С.', sup:'Моделировщик', qty:1, arrived:'07:50', worker:'Алексей', stage:1, takenAt:Date.now()-2.5*3600*1000, urgent:true, deadline:'2026-06-15', comment:'Срочно — модель нужна к примерке завтра утром.', file:{name:'1131_model.stl', size:'8.0 МБ'}, delegatedFrom:null},
+  // Пример делегированного подзаказа
+  {id:'1132-М', masterId:'1132', type:'Брекеты', cat:'metal', patient:'Громов С.Р.', sup:'Сетап', qty:8, arrived:'08:20', worker:'Алексей', stage:0, takenAt:Date.now()-0.5*3600*1000, urgent:false, deadline:'2026-06-19', comment:'Партия для группового кейса, не перемешивать с другими.', file:{name:'1132_brackets.stl', size:'3.1 МБ'}, delegatedFrom:'Осипов'},
+];
+let done = [];
+
+function rndDate(da,h,m){const d=new Date();d.setDate(d.getDate()-da);d.setHours(h,m,0,0);return d;}
+const ARCHIVE=[
+  {id:'1101-П',masterId:'1101',type:'Элайнер',cat:'polymer',patient:'Иванов И.И.',emp:'Алексей',sup:'Сетап',qty:3,finishedAt:rndDate(0,9,15)},
+  {id:'1102-П',masterId:'1102',type:'Модель (форма)',cat:'polymer',patient:'Петрова М.С.',emp:'Николай',sup:'Моделировщик',qty:1,finishedAt:rndDate(0,11,40)},
+  {id:'1103-М',masterId:'1103',type:'Аппарат (кольцо)',cat:'metal',patient:'Сидоров А.П.',emp:'Арсен',sup:'Сетап',qty:2,finishedAt:rndDate(0,13,20)},
+  {id:'1104-П',masterId:'1104',type:'Шаблон',cat:'polymer',patient:'Громов С.Р.',emp:'Александр',sup:'Сетап',qty:2,finishedAt:rndDate(0,15,5)},
+  {id:'1105-П',masterId:'1105',type:'Позиционер',cat:'polymer',patient:'Фёдорова О.И.',emp:'Павел',sup:'Моделировщик',qty:1,finishedAt:rndDate(0,16,50)},
+  {id:'1106-П',masterId:'1106',type:'Элайнер',cat:'polymer',patient:'Козлова Е.В.',emp:'Алексей',sup:'Сетап',qty:5,finishedAt:rndDate(1,9,30)},
+  {id:'1107-М',masterId:'1107',type:'Брекеты',cat:'metal',patient:'Ли А.К.',emp:'Николай',sup:'Моделировщик',qty:10,finishedAt:rndDate(1,11,0)},
+  {id:'1108-П',masterId:'1108',type:'Модель (форма)',cat:'polymer',patient:'Марков Д.С.',emp:'Алексей',sup:'Сетап',qty:2,finishedAt:rndDate(1,14,20)},
+  {id:'1109-П',masterId:'1109',type:'Элайнер',cat:'polymer',patient:'Орлова Т.В.',emp:'Арсен',sup:'Моделировщик',qty:4,finishedAt:rndDate(2,8,45)},
+  {id:'1110-М',masterId:'1110',type:'Аппарат (кольцо)',cat:'metal',patient:'Белов К.И.',emp:'Павел',sup:'Сетап',qty:1,finishedAt:rndDate(2,12,10)},
+  {id:'1111-П',masterId:'1111',type:'Шаблон',cat:'polymer',patient:'Лебедев А.Р.',emp:'Николай',sup:'Сетап',qty:3,finishedAt:rndDate(3,10,0)},
+  {id:'1112-П',masterId:'1112',type:'Позиционер',cat:'polymer',patient:'Смирнов Р.В.',emp:'Александр',sup:'Моделировщик',qty:2,finishedAt:rndDate(3,15,30)},
+  {id:'1113-М',masterId:'1113',type:'Брекеты',cat:'metal',patient:'Воронов И.П.',emp:'Арсен',sup:'Сетап',qty:8,finishedAt:rndDate(4,9,0)},
+  {id:'1114-П',masterId:'1114',type:'Элайнер',cat:'polymer',patient:'Тихонов Б.С.',emp:'Алексей',sup:'Моделировщик',qty:2,finishedAt:rndDate(5,11,20)},
+  {id:'1115-П',masterId:'1115',type:'Модель (форма)',cat:'polymer',patient:'Кузнецов М.А.',emp:'Николай',sup:'Сетап',qty:1,finishedAt:rndDate(6,14,45)},
+  {id:'1116-М',masterId:'1116',type:'Аппарат (кольцо)',cat:'metal',patient:'Абрамов О.Т.',emp:'Павел',sup:'Сетап',qty:3,finishedAt:rndDate(6,16,0)},
+];
+
+let openOrderId = null;
+let delegTargetId = null;
+let refillTarget = null;
+
+/* ─── HELPERS ─── */
+function st(o){return o.cat==='polymer'?SP:SM;}
+function consume(o){const c=MAT_CFG[o.type];return c?c.ml*o.qty+' '+c.unit:'–';}
+function consumeNum(o){const c=MAT_CFG[o.type];return c?c.ml*o.qty:0;}
+function scol(i,cur){return i<cur?'#65c16f':i===cur?'#2fc6f6':'#dbe2e8';}
+function dotRow(o){return '<div class="dots">'+st(o).map((_,i)=>`<div class="dot" style="background:${scol(i,o.stage)}"></div>`).join('')+'</div>';}
+function stageBadge(o){
+  const s=st(o),nm=s[o.stage]||'–';
+  const cls=o.stage<=1?'b-blue':o.stage>=s.length-2?'b-purple':'b-teal';
+  return `<span class="badge ${cls}">${nm}</span>`;
+}
+function nowTime(){return new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});}
+function fmtDate(d){return d.toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit',year:'2-digit'});}
+function fmtTime(d){return d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});}
+function fmtDeadline(iso){
+  if(!iso) return null;
+  const d=new Date(iso+'T00:00:00');
+  return d.toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit'});
+}
+function isoDate(d){return d.toISOString().slice(0,10);}
+function statusBadges(o){
+  let html='';
+  if(o.urgent) html+='<span class="badge b-urgent">🔥 Срочно</span>';
+  if(o.deadline) html+=`<span class="badge b-deadline">⏳ до ${fmtDeadline(o.deadline)}</span>`;
+  if(o.delegatedFrom) html+=`<span class="badge b-deleg" title="Делегирован от ${o.delegatedFrom}">↪ Делегирован</span>`;
+  return html;
+}
+function statusBadgesCompact(o){
+  let html='';
+  if(o.urgent) html+='<span class="badge b-urgent">Срочно</span>';
+  if(o.deadline) html+=`<span class="badge b-deadline">до ${fmtDeadline(o.deadline)}</span>`;
+  if(o.delegatedFrom) html+=`<span class="badge b-deleg" title="Делегирован от ${o.delegatedFrom}">Делегирован</span>`;
+  if(!html) html='<span style="color:var(--text3);font-size:10px">—</span>';
+  return html;
+}
+
+/* ─── COUNTERS ─── */
+function alcPct(){return Math.max(0,Math.min(100,Math.round(((ALC_PERIOD-(Date.now()-ALC_LAST))/ALC_PERIOD)*100)));}
+function alcStr(){const rem=Math.max(0,ALC_PERIOD-(Date.now()-ALC_LAST));const h=Math.floor(rem/3600000);return Math.floor(h/24)+'д '+h%24+'ч';}
+function matPct(mat){return Math.max(0,Math.min(100,Math.round(mat.current/mat.total*100)));}
+function barCol(p,base){return p>40?base:p>15?'#f8c750':'#ed6a5e';}
+function brdCol(p,base){return p>40?base:p>15?'#9a6400':'#ed6a5e';}
+
+function renderCounters(){
+  const warns=[];
+  let html='';
+  MATERIALS.forEach(mat=>{
+    const p=mat.id==='alc'?alcPct():matPct(mat);
+    const bc=brdCol(p,mat.bcolor), fc=barCol(p,mat.color);
+    const tc=p<=15?'#b3372c':p<=40?'#9a6400':mat.tcolor;
+    const bg=p<=15?'#fde6e4':p<=40?'#fdf3df':mat.bgcolor;
+    let valStr, unitStr;
+    if(mat.id==='alc'){valStr=alcStr();unitStr='до замены';}
+    else if(mat.isGas){valStr=(mat.current/100).toFixed(1);unitStr='бал.';}
+    else if(mat.unit==='г'&&mat.current>=1000){valStr=(mat.current/1000).toFixed(2);unitStr='кг';}
+    else if(mat.unit==='мл'&&mat.current>=1000){valStr=(mat.current/1000).toFixed(1);unitStr='л';}
+    else{valStr=Math.round(mat.current);unitStr=mat.unit;}
+    if(p<=15) warns.push(mat.label+': критично!');
+    else if(p<=40) warns.push(mat.label+': заканчивается');
+    html+=`<div class="ctr" style="border-color:${bc};background:${bg}">
+      <div class="ctr-head">
+        <div>
+          <div class="ctr-label" style="color:${tc}">${mat.label}</div>
+          <div class="ctr-sub" style="color:${tc}">${mat.sub}</div>
+        </div>
+        <div style="text-align:right">
+          <div class="ctr-val" style="color:${tc}">${valStr}</div>
+          <div class="ctr-unit" style="color:${tc}">${unitStr}</div>
+        </div>
+      </div>
+      <div class="bar-bg"><div class="bar-fill" style="width:${p}%;background:${fc}"></div></div>
+      <div class="ctr-foot">
+        <div class="ctr-pct" style="color:${tc}">${mat.isGas?((mat.current/100).toFixed(1)+" / "+(mat.total/100)+" б"):p+"%"}</div>
+        <button class="ctr-btn" style="color:${tc};border-color:${bc}" onclick="openRefill('${mat.id}')">+ Пополнить</button>
+      </div>
+    </div>`;
+  });
+  document.getElementById('countersWrap').innerHTML=html;
+  const wb=document.getElementById('warnBar');
+  const crits=warns.filter(w=>w.includes('критич'));
+  if(crits.length){wb.innerHTML='⚠ '+crits.join(' · ');wb.className='warn-bar show';wb.style.cssText+='background:#fde6e4;border:1px solid #ed6a5e;color:#b3372c;';}
+  else if(warns.length){wb.innerHTML='⚠ '+warns.join(' · ');wb.className='warn-bar show';wb.style.cssText+='background:#fdf3df;border:1px solid #f8c750;color:#9a6400;';}
+  else{wb.className='warn-bar';}
+}
+
+/* ─── WORK TABLES ─── */
+function renderWork(){
+  const free=queue.filter(o=>!o.worker);
+  const working=myWork.filter(o=>!o.finishedAt);
+  const finished=[...done,...myWork.filter(o=>o.finishedAt)];
+  document.getElementById('sQueue').textContent=free.length;
+  document.getElementById('sActive').textContent=working.length;
+  document.getElementById('sDone').textContent=finished.length;
+  const tc=working.reduce((a,o)=>a+consumeNum(o),0)+finished.reduce((a,o)=>a+consumeNum(o),0);
+  document.getElementById('sConsume').textContent=Math.round(tc);
+
+  document.getElementById('qBody').innerHTML=free.length?free.map(o=>{
+    const isDeleg=!!o.delegatedFrom;
+    const rowCls=isDeleg?'row-click':'';
+    const rowClick=isDeleg?`onclick="openDelegPreview('${o.id}')"`:'';
+    const takeBtn=isDeleg
+      ?`<button class="btn-take" onclick="event.stopPropagation();openDelegPreview('${o.id}')">👁 Просмотр</button>`
+      :`<button class="btn-take" onclick="takeOrder('${o.id}')">▶ Взять</button>`;
+    return `<tr class="${rowCls}" ${rowClick}>
+      <td><strong class="order-master">№ ${o.masterId}</strong><div class="order-sub">${o.id}</div></td>
+      <td><span class="badge ${o.cat==='polymer'?'b-blue':'b-amber'}">${o.type}</span></td>
+      <td style="font-size:11px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${o.patient}</td>
+      <td><span class="badge b-gray">${o.sup}</span></td>
+      <td style="font-size:12px">${o.qty} шт.</td>
+      <td>${statusBadgesCompact(o)}</td>
+      <td style="font-size:11px;color:var(--text2)">${o.arrived}</td>
+      <td>${takeBtn}</td>
+    </tr>`;
+  }).join('')
+    :`<tr><td colspan="8" class="empty-row">Нет свободных подзаказов</td></tr>`;
+
+  document.getElementById('wBody').innerHTML=working.length?working.map(o=>{
+    const stages=st(o);
+    const isLast=o.stage===stages.length-1;
+    const nextName=!isLast?stages[o.stage+1]:'';
+    const advBtn=isLast
+      ?`<button class="btn-adv finish" onclick="event.stopPropagation();finishOrder('${o.id}')">&#10003; Готово / ОТК</button>`
+      :`<button class="btn-adv" onclick="event.stopPropagation();advStage('${o.id}')">&rarr; ${nextName}</button>`;
+    const delegBtn=`<button class="btn-deleg" onclick="event.stopPropagation();openDeleg('${o.id}')">↪ Делегировать</button>`;
+    return `<tr class="row-click" onclick="openOrder('${o.id}')">
+      <td><strong class="order-master">№ ${o.masterId}</strong><div class="order-sub">${o.id}</div></td>
+      <td><span class="badge ${o.cat==='polymer'?'b-blue':'b-amber'}">${o.type}</span></td>
+      <td style="font-size:11px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${o.patient}</td>
+      <td><span class="badge b-gray">${o.sup}</span></td>
+      <td>${dotRow(o)}</td>
+      <td>${stageBadge(o)}</td>
+      <td style="font-size:11px;color:var(--text2)">${consume(o)}</td>
+      <td>${statusBadgesCompact(o)}</td>
+      <td style="display:flex;flex-direction:column;gap:4px">${advBtn}${delegBtn}</td>
+    </tr>`;
+  }).join('')
+    :`<tr><td colspan="9" class="empty-row">Нет активных подзаказов</td></tr>`;
+
+  document.getElementById('dBody').innerHTML=finished.length?finished.map(o=>`
+    <tr>
+      <td><strong class="order-master">№ ${o.masterId}</strong><div class="order-sub">${o.id}</div></td>
+      <td><span class="badge ${o.cat==='polymer'?'b-blue':'b-amber'}">${o.type}</span></td>
+      <td style="font-size:11px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${o.patient}</td>
+      <td><span class="badge b-gray">${o.sup}</span></td>
+      <td style="font-size:12px;color:var(--green);font-weight:700">${consume(o)}</td>
+      <td style="font-size:11px;color:var(--text2)">${o.finishedAt||'–'}</td>
+      <td style="font-size:11px;color:var(--blue);font-weight:700">${o.duration||'–'}</td>
+    </tr>`).join('')
+    :`<tr><td colspan="7" class="empty-row">Пока ничего</td></tr>`;
+}
+
+function takeOrder(id){
+  const idx=queue.findIndex(o=>o.id===id);
+  if(idx===-1)return;
+  const o=queue.splice(idx,1)[0];
+  o.worker=CURRENT_USER;o.takenAt=Date.now();
+  // если подзаказ делегирован и предыдущий исполнитель уже прошёл несколько этапов — продолжаем с того же места
+  o.stage = (o.delegHistory && typeof o.delegHistory.doneStage==='number') ? o.delegHistory.doneStage+1 : 0;
+  const c=MAT_CFG[o.type];
+  if(c){
+    const mat=MATERIALS.find(m=>m.id===c.matId);
+    if(mat) mat.current=Math.max(0,mat.current-c.ml*o.qty);
+    if(c.gasPerPrint){
+      const gas=MATERIALS.find(m=>m.id==='gas');
+      if(gas) gas.current=Math.max(0, gas.current - c.gasPerPrint*o.qty);
+    }
+  }
+  myWork.push(o);
+  renderWork();renderCounters();
+  openOrder(o.id);
+}
+
+/* ─── DELEGATION PREVIEW MODAL ─── */
+let previewId = null;
+function openDelegPreview(id){
+  const o=queue.find(x=>x.id===id);if(!o)return;
+  previewId=id;
+  const stages=st(o);
+  const dh=o.delegHistory||{doneStage:0,note:'',takenAt:'-',handedAt:'-',duration:'-'};
+  document.getElementById('dpId').textContent=o.id;
+  document.getElementById('dpInfo').innerHTML=`
+    <div class="ii"><div class="ik">Заказ</div><div class="iv">№ ${o.masterId}</div></div>
+    <div class="ii"><div class="ik">Пациент</div><div class="iv">${o.patient}</div></div>
+    <div class="ii"><div class="ik">Изделие</div><div class="iv">${o.type} × ${o.qty} шт.</div></div>`;
+  document.getElementById('dpFrom').textContent=o.delegatedFrom;
+  document.getElementById('dpNote').textContent=dh.note||'Комментарий не оставлен.';
+  document.getElementById('dpStages').innerHTML=stages.map((s,i)=>{
+    const isDone=i<=dh.doneStage;
+    const cls=isDone?'s-done':'s-future';
+    const nc=isDone?'#65c16f':'#c7cfd6';
+    const ico=isDone?'✓':'○';
+    return `<div class="stage-row ${cls}">
+      <div class="stage-num" style="background:${nc}25;color:${nc}">${ico}</div>
+      <div class="stage-name">${s}</div>
+      ${isDone?'<span class="badge b-green">выполнено '+o.delegatedFrom+'</span>':'<span class="badge b-gray">ожидает</span>'}
+    </div>`;
+  }).join('');
+  document.getElementById('dpTimeInfo').innerHTML=`
+    <div class="ii"><div class="ik">Взял в работу</div><div class="iv">${dh.takenAt}</div></div>
+    <div class="ii"><div class="ik">Передал</div><div class="iv">${dh.handedAt}</div></div>
+    <div class="ii"><div class="ik">Затрачено времени</div><div class="iv" style="color:var(--blue)">${dh.duration}</div></div>`;
+  document.getElementById('delegPreviewOverlay').classList.add('open');
+}
+function closeDelegPreview(){
+  document.getElementById('delegPreviewOverlay').classList.remove('open');
+  previewId=null;
+}
+function takeFromPreview(){
+  if(!previewId) return;
+  const id=previewId;
+  closeDelegPreview();
+  takeOrder(id);
+}
+
+/* ─── ORDER MODAL ─── */
+function openOrder(id){
+  const o=myWork.find(x=>x.id===id);if(!o)return;
+  openOrderId=id;
+  const stages=st(o);
+  const c=MAT_CFG[o.type];
+  document.getElementById('oTitle').textContent='Заказ № '+o.masterId+' · подзаказ '+o.id;
+  document.getElementById('oInfo').innerHTML=`
+    <div class="ii"><div class="ik">Пациент</div><div class="iv">${o.patient}</div></div>
+    <div class="ii"><div class="ik">Изделие</div><div class="iv">${o.type} × ${o.qty} шт.</div></div>
+    <div class="ii"><div class="ik">Источник</div><div class="iv">${o.sup}</div></div>
+    <div class="ii"><div class="ik">Поступил</div><div class="iv">${o.arrived}</div></div>
+    <div class="ii"><div class="ik">Категория</div><div class="iv"><span class="badge ${o.cat==='polymer'?'b-blue':'b-amber'}">${o.cat==='polymer'?'Полимер':'Металл'}</span></div></div>
+    <div class="ii"><div class="ik">Исполнитель</div><div class="iv">${o.worker}</div></div>`;
+
+  const statusHtml=statusBadges(o);
+  document.getElementById('oStatusRow').innerHTML=statusHtml||'';
+
+  if(o.comment){
+    document.getElementById('oCommentWrap').innerHTML=`
+      <div class="comment-box">
+        <span class="comment-icon">💬</span>
+        <div>
+          <div class="comment-label">Комментарий поставщика заказа</div>
+          <div class="comment-text">${o.comment}</div>
+        </div>
+      </div>`;
+  } else {
+    document.getElementById('oCommentWrap').innerHTML='';
+  }
+
+  document.getElementById('oMat').innerHTML=c?`
+    <div><div class="mk">Материал</div><div class="mv">${c.matId==='abs'?'ABS like серый':c.matId==='dental'?'Dental clear form 2':c.matId==='surgical'?'Surgical Guide Resin':'Металл (порошок)'}</div></div>
+    <div style="text-align:center"><div class="mk">На 1 шт.</div><div class="mv">${c.ml} ${c.unit}</div></div>
+    <div style="text-align:right"><div class="mk">Итого (×${o.qty})</div><div class="mv" style="color:var(--blue)">${c.ml*o.qty} ${c.unit}</div></div>`:'';
+
+  if(o.file){
+    document.getElementById('oFileWrap').innerHTML=`
+      <div class="file-box">
+        <div class="file-icon">📐</div>
+        <div class="file-info">
+          <div class="file-name">${o.file.name}</div>
+          <div class="file-meta">Файл модели для печати · ${o.file.size}</div>
+        </div>
+        <button class="btn-download" onclick="downloadFile('${o.id}')">⬇ Скачать</button>
+      </div>`;
+  } else {
+    document.getElementById('oFileWrap').innerHTML='';
+  }
+
+  document.getElementById('oStages').innerHTML=stages.map((s,i)=>{
+    const cls=i<o.stage?'s-done':i===o.stage?'s-active':'s-future';
+    const nc=i<o.stage?'#65c16f':i===o.stage?'#2fc6f6':'#c7cfd6';
+    const ico=i<o.stage?'✓':i===o.stage?'▶':'○';
+    return `<div class="stage-row ${cls}">
+      <div class="stage-num" style="background:${nc}25;color:${nc}">${ico}</div>
+      <div class="stage-name">${s}</div>
+      ${i===o.stage?'<span class="badge b-blue">сейчас</span>':i<o.stage?'<span class="badge b-green">готово</span>':''}
+    </div>`;
+  }).join('');
+
+  const isLast=o.stage===stages.length-1;
+  const advHtml = isLast
+    ? `<button class="btn-success" onclick="finishOrder('${o.id}')">✓ Готово — передать в ОТК</button>`
+    : `<button class="btn-primary" onclick="advStage('${o.id}')">→ Следующий этап: ${stages[o.stage+1]}</button>`;
+  document.getElementById('oFooter').innerHTML=`
+    ${advHtml}
+    <button class="btn-secondary" onclick="openDeleg('${o.id}')">↪ Делегировать</button>
+    <button class="btn-ghost" onclick="closeOrder()">Закрыть</button>`;
+  document.getElementById('orderOverlay').classList.add('open');
+}
+function downloadFile(id){
+  const o=myWork.find(x=>x.id===id);
+  if(!o||!o.file) return;
+  const blob=new Blob(['Имитация файла модели для печати: '+o.file.name+'\nЗаказ № '+o.masterId+' / подзаказ '+o.id+'\n\nЭто демонстрационный placeholder — в реальной системе здесь будет STL/3MF файл модели.'],{type:'text/plain'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url; a.download=o.file.name.replace(/\.stl$/,'.txt');
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+function advStage(id){
+  const o=myWork.find(x=>x.id===id);if(!o)return;
+  const s=st(o);
+  if(o.stage<s.length-1){
+    o.stage++;
+    renderWork();
+    if(document.getElementById('orderOverlay').classList.contains('open')) openOrder(id);
+  }
+}
+function finishOrder(id){
+  const idx=myWork.findIndex(x=>x.id===id);if(idx===-1)return;
+  const o=myWork[idx];
+  o.finishedAtTs=Date.now();
+  o.finishedAt=nowTime();
+  if(o.takenAt){
+    const ms=o.finishedAtTs-o.takenAt;
+    const totalMin=Math.round(ms/60000);
+    const h=Math.floor(totalMin/60), m=totalMin%60;
+    o.duration=h>0?(h+'ч '+(m>0?m+'м':'')):(m+'м');
+  } else {
+    o.duration='–';
+  }
+  done.unshift(o);
+  myWork.splice(idx,1);
+  closeOrder();renderWork();
+}
+function closeOrder(){document.getElementById('orderOverlay').classList.remove('open');openOrderId=null;}
+
+/* ─── DELEGATE MODAL ─── */
+function openDeleg(id){
+  delegTargetId=id;
+  const o=myWork.find(x=>x.id===id);if(!o)return;
+  document.getElementById('delegOrderId').textContent=o.id;
+  document.getElementById('delegList').innerHTML=EMPLOYEES.filter(e=>e!==CURRENT_USER).map(e=>`
+    <button class="deleg-opt" onclick="confirmDeleg('${e}')">
+      <div class="deleg-av">${initials(e)}</div>
+      <div style="flex:1">
+        <div class="deleg-name">${e}</div>
+        <div class="deleg-role">${roleOf(e)}</div>
+      </div>
+      <span style="color:var(--text3)">→</span>
+    </button>`).join('');
+  document.getElementById('delegOverlay').classList.add('open');
+}
+function confirmDeleg(targetEmp){
+  const idx=myWork.findIndex(x=>x.id===delegTargetId);
+  if(idx===-1) return;
+  const o=myWork[idx];
+  o.worker=targetEmp;
+  o.delegatedFrom=CURRENT_USER;
+  myWork.splice(idx,1);
+  closeDeleg();
+  closeOrder();
+  renderWork();
+}
+function closeDeleg(){document.getElementById('delegOverlay').classList.remove('open');delegTargetId=null;}
+
+/* ─── HISTORY ─── */
+let histFiltered=[];
+function applyFilters(){
+  const from=document.getElementById('fFrom').value;
+  const to=document.getElementById('fTo').value;
+  const emp=document.getElementById('fEmp').value;
+  const type=document.getElementById('fType').value;
+  const cat=document.getElementById('fCat').value;
+  histFiltered=ARCHIVE.filter(o=>{
+    const d=isoDate(o.finishedAt);
+    if(from&&d<from)return false;
+    if(to&&d>to)return false;
+    if(emp&&o.emp!==emp)return false;
+    if(type&&o.type!==type)return false;
+    if(cat&&o.cat!==cat)return false;
+    return true;
+  });
+  renderHistory();
+}
+function resetFilters(){
+  ['fFrom','fTo'].forEach(id=>document.getElementById(id).value='');
+  ['fEmp','fType','fCat'].forEach(id=>document.getElementById(id).value='');
+  applyFilters();
+}
+function renderHistory(){
+  const f=histFiltered;
+  document.getElementById('resultCount').textContent=f.length+' записей';
+  const totalQty=f.reduce((a,o)=>a+o.qty,0);
+  const poly=f.filter(o=>o.cat==='polymer').length;
+  const metal=f.filter(o=>o.cat==='metal').length;
+  document.getElementById('histSummary').innerHTML=`
+    <div class="sc"><div class="sl">Заказов</div><div class="sv">${f.length}</div></div>
+    <div class="sc"><div class="sl">Изделий</div><div class="sv">${totalQty}</div><div class="ss">штук</div></div>
+    <div class="sc"><div class="sl">Полимер</div><div class="sv" style="color:var(--blue)">${poly}</div></div>
+    <div class="sc"><div class="sl">Металл</div><div class="sv" style="color:var(--amber)">${metal}</div></div>
+    <div class="sc"><div class="sl">Сотрудников</div><div class="sv">${new Set(f.map(o=>o.emp)).size}</div></div>`;
+  const acc={};
+  const MC={'abs':'ABS like серый','dental':'Dental clear','surgical':'Surgical Guide','metal':'Металл (порошок)'};
+  f.forEach(o=>{const c=MAT_CFG[o.type];if(!c)return;const k=MC[c.matId]+' ('+c.unit+')';acc[k]=(acc[k]||0)+consumeNum(o);if(o.cat==='polymer')acc['Спирт (мл)']=(acc['Спирт (мл)']||0)+o.qty*20;});
+  const MC2={'ABS like серый':'#1b6fb8','Dental clear':'#5b4a9e','Surgical Guide':'#0f7a6b','Металл (порошок)':'#9a6400','Спирт':'#0f7a6b'};
+  const entries=Object.entries(acc).sort((a,b)=>b[1]-a[1]);
+  const mx=entries[0]?entries[0][1]:1;
+  document.getElementById('matBars').innerHTML='<div class="mb-title">Расход материалов за период</div>'+
+    (entries.length?entries.map(([k,v])=>{
+      const base=k.split(' (')[0];
+      const unit=k.includes('г)')?'г':'мл';
+      const pct=Math.round(v/mx*100);
+      const col=MC2[base]||'#1b6fb8';
+      const disp=unit==='г'&&v>=1000?(v/1000).toFixed(2)+' кг':Math.round(v)+' '+unit;
+      return `<div class="mb-row"><div class="mb-name" title="${base}">${base}</div><div class="mb-bar-bg"><div class="mb-bar-fill" style="width:${pct}%;background:${col}33;border:1px solid ${col}55"></div></div><div class="mb-val" style="color:${col}">${disp}</div></div>`;
+    }).join(''):'<div style="font-size:12px;color:var(--text3);padding:4px 0">Нет данных</div>');
+  const sorted=[...f].sort((a,b)=>b.finishedAt-a.finishedAt);
+  document.getElementById('histBody').innerHTML=sorted.length?sorted.map(o=>`
+    <tr class="row-click" onclick="openHist('${o.id}')">
+      <td><strong class="order-master">№ ${o.masterId}</strong><div class="order-sub">${o.id}</div></td>
+      <td><span class="badge ${o.cat==='polymer'?'b-blue':'b-amber'}">${o.type}</span></td>
+      <td style="font-size:11px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${o.patient}</td>
+      <td style="font-size:11px;color:var(--text2)">${o.emp}</td>
+      <td><span class="badge b-gray">${o.sup}</span></td>
+      <td>${o.qty}</td>
+      <td style="font-size:11px;color:var(--text2)">${consume(o)}</td>
+      <td style="font-size:11px;color:var(--text2)">${fmtTime(o.finishedAt)}</td>
+      <td style="font-size:11px;color:var(--text2)">${fmtDate(o.finishedAt)}</td>
+    </tr>`).join(''):`<tr><td colspan="9" class="empty-row">Нет заказов за выбранный период</td></tr>`;
+}
+function openHist(id){
+  const o=ARCHIVE.find(x=>x.id===id);if(!o)return;
+  const c=MAT_CFG[o.type];
+  document.getElementById('hTitle').textContent='Заказ № '+o.masterId+' · подзаказ '+o.id;
+  document.getElementById('hInfo').innerHTML=`
+    <div class="ii"><div class="ik">Пациент</div><div class="iv">${o.patient}</div></div>
+    <div class="ii"><div class="ik">Изделие</div><div class="iv">${o.type} × ${o.qty} шт.</div></div>
+    <div class="ii"><div class="ik">Сотрудник</div><div class="iv">${o.emp}</div></div>
+    <div class="ii"><div class="ik">Источник</div><div class="iv">${o.sup}</div></div>
+    <div class="ii"><div class="ik">Расход</div><div class="iv" style="color:var(--blue)">${consume(o)}</div></div>
+    <div class="ii"><div class="ik">Завершён</div><div class="iv">${fmtDate(o.finishedAt)} ${fmtTime(o.finishedAt)}</div></div>`;
+  const stages=o.cat==='polymer'?SP:SM;
+  document.getElementById('hStages').innerHTML=stages.map(s=>`
+    <div class="stage-row s-done">
+      <div class="stage-num" style="background:#65c16f25;color:#65c16f">✓</div>
+      <div class="stage-name">${s}</div>
+      <span class="badge b-green">выполнено</span>
+    </div>`).join('');
+  document.getElementById('histOverlay').classList.add('open');
+}
+function closeHist(){document.getElementById('histOverlay').classList.remove('open');}
+
+/* ─── REFILL MODAL ─── */
+function openRefill(id){
+  refillTarget=id;
+  const mat=MATERIALS.find(m=>m.id===id);
+  document.getElementById('rTitle').textContent='Пополнение: '+mat.label;
+  const isAlc=id==='alc';
+  const isGas=id==='gas';
+  const maxAdd=isAlc?(mat.total-mat.current):mat.total;
+  const displayUnit=isAlc?'л':isGas?'бал.':(mat.unit==='г'?'г':'мл');
+  const divisor=isAlc?1000:isGas?100:1;
+  const curDisp=isAlc?((mat.current/1000).toFixed(1)+' л'):isGas?((mat.current/100).toFixed(1)+' бал.'):(mat.unit==='г'&&mat.current>=1000?(mat.current/1000).toFixed(2)+' кг':Math.round(mat.current)+' '+mat.unit);
+  const maxDisp=isAlc?((mat.total/1000)+' л'):isGas?((mat.total/100)+' бал.'):(mat.unit==='г'?(mat.total/1000)+' кг':(mat.total/1000)+' л');
+  let info='';
+  if(isAlc){
+    info=`<div style="font-size:12px;color:var(--text2);margin-bottom:10px">Таймер замены сбросится на <strong>3 суток</strong> после подтверждения.</div>`;
+  } else {
+    info=`<div style="font-size:12px;color:var(--text2);margin-bottom:10px">Текущий остаток: <strong>${curDisp}</strong> из <strong>${maxDisp}</strong></div>`;
+  }
+  info+=`<div class="refill-input-row">
+    <label>Добавить:</label>
+    <input type="number" id="rQtyInput" min="1" max="${Math.round(maxAdd/divisor)}" value="${Math.round(maxAdd/divisor)}" step="${isAlc?'0.1':'1'}" oninput="updateRefillPreview()">
+    <span class="r-unit">${displayUnit}</span>
+  </div>
+  <div class="refill-result" id="rPreview">
+    <span>После пополнения:</span><span id="rAfter">–</span>
+  </div>`;
+  document.getElementById('rInfo').innerHTML=info;
+  const btn=document.getElementById('rOkBtn');
+  btn.style.background=mat.bgcolor;btn.style.color=mat.tcolor;
+  updateRefillPreview();
+  document.getElementById('refillOverlay').classList.add('open');
+}
+function updateRefillPreview(){
+  const mat=MATERIALS.find(m=>m.id===refillTarget);
+  if(!mat) return;
+  const isAlc=refillTarget==='alc';
+  const isGas=refillTarget==='gas';
+  const divisor=isAlc?1000:isGas?100:1;
+  const inp=document.getElementById('rQtyInput');
+  if(!inp) return;
+  const addRaw=parseFloat(inp.value)||0;
+  const addVal=addRaw*divisor;
+  const after=Math.min(mat.total, mat.current+addVal);
+  const pct=Math.round(after/mat.total*100);
+  let afterStr='';
+  if(isAlc) afterStr=(after/1000).toFixed(1)+' л ('+pct+'%)';
+  else if(isGas) afterStr=(after/100).toFixed(1)+' бал. ('+pct+'%)';
+  else if(mat.unit==='г') afterStr=after>=1000?(after/1000).toFixed(2)+' кг ('+pct+'%)':(Math.round(after)+' г ('+pct+'%)');
+  else afterStr=after>=1000?(after/1000).toFixed(1)+' л ('+pct+'%)':(Math.round(after)+' мл ('+pct+'%)');
+  const el=document.getElementById('rAfter');
+  if(el) el.textContent=afterStr;
+}
+function confirmRefill(){
+  const mat=MATERIALS.find(m=>m.id===refillTarget);
+  if(!mat) return;
+  const isAlc=refillTarget==='alc';
+  const isGas=refillTarget==='gas';
+  const divisor=isAlc?1000:isGas?100:1;
+  const inp=document.getElementById('rQtyInput');
+  const addRaw=parseFloat(inp?inp.value:0)||0;
+  const addVal=addRaw*divisor;
+  mat.current=Math.min(mat.total, mat.current+addVal);
+  closeRefill();renderCounters();
+}
+function closeRefill(){document.getElementById('refillOverlay').classList.remove('open');refillTarget=null;}
+
+/* ─── NAV ─── */
+function showPage(name,btn){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.getElementById('page-'+name).classList.add('active');
+  document.querySelectorAll('.nav-item').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  if(name==='history'){
+    const today=new Date(),week=new Date();week.setDate(today.getDate()-6);
+    if(!document.getElementById('fFrom').value){document.getElementById('fFrom').value=isoDate(week);document.getElementById('fTo').value=isoDate(today);}
+    applyFilters();
+  }
+}
+
+/* ─── MOBILE: collapsible material counters ─── */
+function toggleCounters(){
+  const wrap=document.getElementById('countersWrap');
+  const chev=document.getElementById('countersChev');
+  wrap.classList.toggle('open');
+  chev.classList.toggle('open');
+}
+
+/* ─── INIT ─── */
+renderCounters();
+renderWork();
+setInterval(renderCounters,60000);
+</script>
+</body>
+</html>
